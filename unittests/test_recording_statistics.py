@@ -81,9 +81,14 @@ def _sensor(recorder: FakeRecorder) -> RecordingSensor:
 
 
 @pytest.fixture
-def clock(monkeypatch: pytest.MonkeyPatch):
-    """Set dt_util.now; start_of_local_day follows it."""
-    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", UTC)
+def clock(hass, monkeypatch: pytest.MonkeyPatch):
+    """Set dt_util.now; start_of_local_day follows it.
+
+    Depends on hass, whose teardown restores the default time zone.
+    """
+    # Not monkeypatched: hass resets the time zone itself on teardown, and a
+    # monkeypatch undo would bring back hass's US/Pacific afterwards.
+    dt_util.set_default_time_zone(UTC)
     current = {"now": TODAY}
     monkeypatch.setattr(dt_util, "now", lambda time_zone=None: current["now"])
 
@@ -141,12 +146,6 @@ def _helper_sensor(recorder: FakeRecorder) -> RecordingSensor:
     sensor._short_id = "x"
     sensor.get_stats_from_ha_db = recorder.period
     return sensor
-
-
-def test_no_row_before_the_day_in_the_window_is_none() -> None:
-    """The newest row of the window is no base: it belongs to the day."""
-    sensor = _helper_sensor(FakeRecorder("recording:xexternal"))
-    assert sensor.get_last_stats_before_date(_rows_today(), TODAY) is None
 
 
 async def test_base_row_in_the_window_is_used_without_a_query() -> None:

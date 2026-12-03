@@ -7,6 +7,7 @@ import random
 import ssl
 from typing import Any, TYPE_CHECKING
 
+from aiohttp import ClientConnectionError
 from bosch_thermostat_client import easycontrol_ssl_context
 from bosch_thermostat_client.const import HTTP, XMPP
 from bosch_thermostat_client.const.easycontrol import EASYCONTROL
@@ -290,6 +291,21 @@ class BoschGatewayEntry:
             )
             raise ConfigEntryNotReady(
                 f"Bosch gateway {self._host} did not answer during setup: {err}"
+            ) from err
+        except DeviceException as err:
+            # Upstream PR #581: some client paths wrap a transport failure
+            # (timeout, refused connection) in a plain DeviceException. Retry
+            # those too; any other device error is a real failure.
+            cause = err.__cause__ or err.__context__
+            if not isinstance(cause, (TimeoutError, ClientConnectionError)):
+                raise
+            _LOGGER.warning(
+                "Bosch gateway %s could not be reached during setup, retrying later: %s",
+                self._host,
+                err,
+            )
+            raise ConfigEntryNotReady(
+                f"Bosch gateway {self._host} could not be reached during setup: {err}"
             ) from err
 
     async def _async_init_bosch(self) -> bool:

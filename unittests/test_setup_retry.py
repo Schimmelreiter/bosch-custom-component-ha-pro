@@ -16,7 +16,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from bosch_thermostat_client.exceptions import FirmwareException
+from aiohttp import ClientConnectionError
+from bosch_thermostat_client.exceptions import (
+    DeviceException,
+    FirmwareException,
+)
 from homeassistant.exceptions import ConfigEntryNotReady
 
 from custom_components.bosch import gateway as gateway_module
@@ -124,3 +128,33 @@ async def test_disabled_circuit_entity_is_not_awaited() -> None:
         ],
     )
     assert await _init(entry) is True
+
+
+# Upstream PR #581: a DeviceException caused by a transport failure is retried,
+# any other DeviceException still fails the setup.
+
+
+def _device_error(cause: BaseException | None) -> DeviceException:
+    err = DeviceException("request failed")
+    err.__cause__ = cause
+    return err
+
+
+@pytest.mark.parametrize(
+    "cause", [TimeoutError(), ClientConnectionError("refused")], ids=["timeout", "connection"]
+)
+async def test_transport_device_exception_is_retried(cause: BaseException) -> None:
+    entry = _entry()
+    error = _device_error(cause)
+    entry.gateway.check_connection.side_effect = error
+    with pytest.raises(ConfigEntryNotReady) as caught:
+        await _init(entry)
+    assert caught.value.__cause__ is error
+
+
+async def test_other_device_exception_is_not_reclassified() -> None:
+    entry = _entry()
+    entry.gateway.check_connection.side_effect = _device_error(None)
+    with pytest.raises(DeviceException):
+        await _init(entry)
+

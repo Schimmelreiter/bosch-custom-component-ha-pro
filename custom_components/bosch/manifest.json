@@ -17,7 +17,7 @@
   "requirements": [
     "bosch-thermostat-client==0.29.0b1"
   ],
-  "version": "0.29.0b1.post7",
+  "version": "0.29.0b1.post8",
   "zeroconf": [
     "_buderus._tcp.local."
   ],
